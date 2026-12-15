@@ -54,6 +54,7 @@ function createApp() {
   app.use('/api/listings', require('./routes/listingRoutes'));
   app.use('/api/orders', require('./routes/orderRoutes'));
   app.use('/api/payments', require('./routes/paymentRoutes'));
+  app.use('/api/notifications', require('./routes/notificationRoutes'));
   app.use('/api/admin', require('./routes/adminRoutes'));
 
   // Serve root static assets & explicit frontend HTML entry points (without exposing server/ or .env)
@@ -127,7 +128,7 @@ if (require.main === module) {
     version: '1.0.0',
     baseUrl: localBaseUrl,
     healthEndpoint: '/api/health',
-    routes: ['/api/orders', '/api/payments', '/api/admin'],
+    routes: ['/api/orders', '/api/payments', '/api/notifications', '/api/admin'],
     metadata: { mode: 'monolith' }
   });
 

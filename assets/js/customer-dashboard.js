@@ -800,7 +800,10 @@ function renderOrderCardHtml(o) {
           <div style="font-size:0.85rem; margin-top:6px;">
             <strong>Items:</strong> ${(o.items || []).map(i => `${i.quantity}x ${esc(i.title)}`).join(", ")}
           </div>
-          ${o.razorpayPaymentId ? `<div style="font-size:0.76rem; color:var(--dash-text-muted); margin-top:4px;">💳 Payment Ref: <code>${esc(o.razorpayPaymentId)}</code></div>` : ""}
+          <div style="font-size:0.78rem; color:var(--dash-text-muted); margin-top:4px;">
+            🗓️ Ordered: ${o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN") : "Recently"} · 💳 ${esc(o.paymentMethod || (o.razorpayPaymentId ? "Razorpay" : "Online / Pickup"))}
+          </div>
+          ${o.razorpayPaymentId ? `<div style="font-size:0.76rem; color:var(--dash-text-muted); margin-top:4px;">Ref: <code>${esc(o.razorpayPaymentId)}</code></div>` : ""}
           ${stepperHtml}
         </div>
         <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
@@ -822,9 +825,43 @@ function renderCustomerOrders() {
   const container = document.getElementById("custOrdersList");
   if (!container) return;
 
-  const filtered = custState.orders.filter(
-    o => custState.orderFilter === "all" || o.orderStatus === custState.orderFilter
-  );
+  if (custState.orderFilter === "all") {
+    const currentStatuses = new Set(["pending", "confirmed", "preparing", "ready"]);
+    const currentOrders = custState.orders.filter(o => currentStatuses.has(o.orderStatus));
+    const previousOrders = custState.orders.filter(o => !currentStatuses.has(o.orderStatus));
+    setElText("custOrdersCountBadge", `${custState.orders.length} order${custState.orders.length === 1 ? "" : "s"}`);
+
+    if (custState.orders.length === 0) {
+      container.innerHTML = `
+        <div style="text-align:center; padding:36px; color:var(--dash-text-muted);">
+          You haven't placed any orders yet. Browse surplus deals to rescue a meal!
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div style="margin-bottom:24px;">
+        <h4 style="font-size:0.95rem; font-weight:800; color:var(--dash-text); margin-bottom:12px;">
+          🔥 Current Order Details (${currentOrders.length})
+        </h4>
+        ${currentOrders.length > 0
+          ? currentOrders.map(renderOrderCardHtml).join("")
+          : `<p style="color:var(--dash-text-muted); font-size:0.88rem; padding:12px 0;">No active/current orders right now.</p>`}
+      </div>
+      <div>
+        <h4 style="font-size:0.95rem; font-weight:800; color:var(--dash-text); margin-bottom:12px;">
+          📜 Previous Order Details (${previousOrders.length})
+        </h4>
+        ${previousOrders.length > 0
+          ? previousOrders.map(renderOrderCardHtml).join("")
+          : `<p style="color:var(--dash-text-muted); font-size:0.88rem; padding:12px 0;">No previous completed or cancelled orders yet.</p>`}
+      </div>
+    `;
+    return;
+  }
+
+  const filtered = custState.orders.filter(o => o.orderStatus === custState.orderFilter);
   setElText("custOrdersCountBadge", `${filtered.length} order${filtered.length === 1 ? "" : "s"}`);
 
   if (filtered.length === 0) {

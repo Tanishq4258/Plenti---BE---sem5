@@ -32,7 +32,7 @@ serviceRegistry.register({
   version: '1.0.0',
   baseUrl: env.orderServiceUrl,
   healthEndpoint: '/health',
-  routes: ['/api/orders', '/api/payments', '/api/admin']
+  routes: ['/api/orders', '/api/payments', '/api/notifications', '/api/admin']
 });
 
 function createRateLimiter({ windowMs, max }) {
@@ -147,7 +147,7 @@ function createGatewayApp() {
   // Dynamic Service-Discovery-backed Reverse Proxies
   app.use(makeServiceProxy('auth-service', env.authServiceUrl, ['/api/auth', '/api/businesses']));
   app.use(makeServiceProxy('listing-service', env.listingServiceUrl, ['/api/listings']));
-  app.use(makeServiceProxy('order-service', env.orderServiceUrl, ['/api/orders', '/api/payments', '/api/admin']));
+  app.use(makeServiceProxy('order-service', env.orderServiceUrl, ['/api/orders', '/api/payments', '/api/notifications', '/api/admin']));
 
   // Safe root static portals fallback
   const ROOT_DIR = path.resolve(__dirname, '..');

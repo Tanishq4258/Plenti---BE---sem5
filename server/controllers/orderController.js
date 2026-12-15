@@ -276,3 +276,58 @@ exports.verifyPickupCode = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+// @desc    Cancel unpaid customer reservation and restore listing stock
+// @route   PATCH /api/orders/:id/cancel
+// @access  Private (Customer owner or Admin)
+exports.cancelOrder = async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    if (order.customer.toString() !== req.user.id.toString() && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Not authorized to cancel this order' });
+    }
+
+    if (!['pending', 'confirmed'].includes(order.orderStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot cancel order in "${order.orderStatus}" stage`
+      });
+    }
+
+    if (order.paymentStatus === 'paid') {
+      return res.status(400).json({
+        success: false,
+        message: 'Paid orders require an admin refund to cancel'
+      });
+    }
+
+    order.orderStatus = 'cancelled';
+    order.cancellationReason = req.body?.reason || 'Cancelled by customer';
+    order.statusHistory = order.statusHistory || [];
+    order.statusHistory.push({ status: 'cancelled', timestamp: new Date() });
+    await order.save();
+
+    for (const item of order.items || []) {
+      if (item.listing) {
+        await Listing.findByIdAndUpdate(item.listing, {
+          $inc: { quantity: item.quantity || 1 },
+          $set: { status: 'active' }
+        });
+      }
+    }
+
+    await invalidateOrderRelatedCaches();
+
+    res.status(200).json({
+      success: true,
+      message: 'Reservation cancelled and stock restored',
+      data: order
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};

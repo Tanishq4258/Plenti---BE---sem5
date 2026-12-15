@@ -66,7 +66,31 @@ function initAuthNavbarState() {
     const user = JSON.parse(userStr);
     const navActions = document.getElementById('navActions');
     const mobileNavActions = document.getElementById('mobileNavActions');
+    const navLinks = document.querySelector('.nav-links');
+    const mobileNavLinks = document.querySelector('.mobile-nav-links');
     const displayName = user.name || user.first_name || 'Food Hero';
+    const role = user.role || user.account_type || 'customer';
+
+    // Show "My Orders" navbar column strictly for logged-in customers only
+    if (role === 'customer') {
+      if (navLinks && !document.getElementById('navMyOrdersLink')) {
+        const ordersLink = document.createElement('a');
+        ordersLink.href = 'customer-dashboard.html#orders';
+        ordersLink.className = 'nav-link';
+        ordersLink.id = 'navMyOrdersLink';
+        ordersLink.textContent = 'My Orders';
+        navLinks.appendChild(ordersLink);
+      }
+
+      if (mobileNavLinks && !document.getElementById('mobileMyOrdersLink')) {
+        const mOrdersLink = document.createElement('a');
+        mOrdersLink.href = 'customer-dashboard.html#orders';
+        mOrdersLink.className = 'mobile-nav-link';
+        mOrdersLink.id = 'mobileMyOrdersLink';
+        mOrdersLink.textContent = 'My Orders';
+        mobileNavLinks.appendChild(mOrdersLink);
+      }
+    }
 
     if (navActions) {
       navActions.innerHTML = `

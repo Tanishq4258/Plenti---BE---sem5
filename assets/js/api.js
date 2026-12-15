@@ -157,6 +157,28 @@ const PlentiAPI = {
         method: 'POST',
         body: JSON.stringify({ orderId, pickupCode })
       });
+    },
+
+    async cancel(id, reason) {
+      return PlentiAPI.request(`/orders/${id}/cancel`, {
+        method: 'PATCH',
+        body: JSON.stringify({ reason })
+      });
+    }
+  },
+
+  // Notifications
+  notifications: {
+    async getAll() {
+      return PlentiAPI.request('/notifications', { method: 'GET' });
+    },
+
+    async markRead(id) {
+      return PlentiAPI.request(`/notifications/${id}/read`, { method: 'PATCH' });
+    },
+
+    async markAllRead() {
+      return PlentiAPI.request('/notifications/read-all', { method: 'POST' });
     }
   },
 
