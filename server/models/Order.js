@@ -37,6 +37,39 @@ const OrderSchema = new mongoose.Schema(
       enum: ['paid', 'pending', 'failed', 'refunded'],
       default: 'paid'
     },
+    paymentMethod: {
+      type: String,
+      default: 'Razorpay'
+    },
+    razorpayOrderId: {
+      type: String,
+      index: true
+    },
+    razorpayPaymentId: {
+      type: String
+    },
+    razorpaySignature: {
+      type: String
+    },
+    paidAt: {
+      type: Date
+    },
+    refundId: {
+      type: String
+    },
+    refundStatus: {
+      type: String
+    },
+    refundAmount: {
+      type: Number
+    },
+    refundedAt: {
+      type: Date
+    },
+    cancellationReason: {
+      type: String,
+      default: ''
+    },
     orderStatus: {
       type: String,
       enum: ['pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled'],

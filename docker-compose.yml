@@ -1,0 +1,168 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: plenti-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  redis:
+    image: redis:7-alpine
+    container_name: plenti-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: plenti-auth-service
+    restart: unless-stopped
+    command: ["node", "services/auth-service/index.js"]
+    environment:
+      NODE_ENV: production
+      AUTH_SERVICE_PORT: 5001
+      SERVICE_HOST: auth-service
+      SERVICE_REGISTRY_URL: http://gateway:5000
+      MONGO_URI: mongodb://mongo:27017/plenti_db
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-plenti_super_secure_jwt_secret_key_2026_xyz987}
+      JWT_EXPIRE: ${JWT_EXPIRE:-7d}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  listing-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: plenti-listing-service
+    restart: unless-stopped
+    command: ["node", "services/listing-service/index.js"]
+    environment:
+      NODE_ENV: production
+      LISTING_SERVICE_PORT: 5002
+      SERVICE_HOST: listing-service
+      SERVICE_REGISTRY_URL: http://gateway:5000
+      MONGO_URI: mongodb://mongo:27017/plenti_db
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-plenti_super_secure_jwt_secret_key_2026_xyz987}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5002/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  order-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: plenti-order-service
+    restart: unless-stopped
+    command: ["node", "services/order-service/index.js"]
+    environment:
+      NODE_ENV: production
+      ORDER_SERVICE_PORT: 5003
+      SERVICE_HOST: order-service
+      SERVICE_REGISTRY_URL: http://gateway:5000
+      MONGO_URI: mongodb://mongo:27017/plenti_db
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-plenti_super_secure_jwt_secret_key_2026_xyz987}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5003/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: plenti-gateway
+    restart: unless-stopped
+    command: ["node", "gateway/gateway.js"]
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      GATEWAY_PORT: 5000
+      AUTH_SERVICE_URL: http://auth-service:5001
+      LISTING_SERVICE_URL: http://listing-service:5002
+      ORDER_SERVICE_URL: http://order-service:5003
+      REDIS_URL: redis://redis:6379
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      listing-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/gateway/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+    container_name: plenti-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+volumes:
+  mongo_data:
+  redis_data:

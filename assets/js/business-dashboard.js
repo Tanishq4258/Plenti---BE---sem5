@@ -846,6 +846,35 @@ function renderBusinessAnalytics() {
   setElText("analyticsTotalOrders", orders);
   setElText("analyticsAvgOrderVal", `₹${avg}`);
   setElText("analyticsFoodSavedKg", `${bizState.stats.foodRescuedKg || 0} kg`);
+
+  const topList = document.getElementById("bizTopBoxesList");
+  if (topList) {
+    const counts = new Map();
+    bizState.orders.forEach(o => {
+      if (o.status === "cancelled") return;
+      (o.items || []).forEach(it => {
+        const title = it.title || "Surplus Box";
+        counts.set(title, (counts.get(title) || 0) + (Number(it.quantity) || 1));
+      });
+    });
+
+    const sorted = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+
+    if (sorted.length === 0) {
+      topList.innerHTML = `<div style="color:var(--dash-text-muted); padding:8px 0;">No surplus boxes sold yet.</div>`;
+    } else {
+      topList.innerHTML = sorted
+        .map(([title, qty], idx) => `
+          <div style="display:flex; justify-content:space-between; align-items:center;${idx < sorted.length - 1 ? " padding-bottom:8px; border-bottom:1px solid var(--dash-border);" : ""}">
+            <div><strong>${idx + 1}. ${title}</strong></div>
+            <span class="badge badge-completed">${qty} ${qty === 1 ? "box" : "boxes"} sold</span>
+          </div>
+        `)
+        .join("");
+    }
+  }
 }
 
 // ==================== PROFILE FORM ====================

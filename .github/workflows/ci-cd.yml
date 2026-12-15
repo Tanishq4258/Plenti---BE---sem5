@@ -1,0 +1,101 @@
+name: Plenti CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-ci:
+    name: Backend Syntax & Automated Tests
+    runs-on: ubuntu-latest
+
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Run Node syntax check on backend, gateway, and microservices
+        run: |
+          find server gateway services scripts -name "*.js" -print0 | xargs -0 -n 1 node --check
+
+      - name: Run health, cache, and service discovery tests
+        env:
+          NODE_ENV: test
+          MONGO_URI: mongodb://127.0.0.1:27017/plenti_test
+          REDIS_URL: redis://127.0.0.1:6379
+          JWT_SECRET: ci_test_jwt_secret
+        run: npm test
+
+  frontend-build:
+    name: React Client Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm --prefix client ci
+
+      - name: Build React production bundle
+        run: npm --prefix client run build
+
+  docker-build:
+    name: Docker Compose & Image Build Verification
+    runs-on: ubuntu-latest
+    needs: [backend-ci, frontend-build]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose configuration
+        run: docker compose config
+
+      - name: Build backend & client Docker images
+        run: docker compose build
+
+  deploy:
+    name: Trigger Cloud Deployment (Render)
+    runs-on: ubuntu-latest
+    needs: [backend-ci, frontend-build, docker-build]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+            echo "Deployment triggered successfully."
+          else
+            echo "RENDER_DEPLOY_HOOK_URL secret not configured; skipping webhook."
+          fi

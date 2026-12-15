@@ -1,5 +1,6 @@
 const Listing = require('../models/Listing');
 const Business = require('../models/Business');
+const { invalidateListingCache } = require('../middleware/cache');
 
 // @desc    Get all active surplus listings with filter & search
 // @route   GET /api/listings
@@ -109,6 +110,8 @@ exports.createListing = async (req, res) => {
       status: Number(quantity) > 0 ? 'active' : 'sold_out'
     });
 
+    await invalidateListingCache(listing._id);
+
     res.status(201).json({
       success: true,
       message: 'Surplus food listing published successfully',
@@ -170,6 +173,7 @@ exports.updateListing = async (req, res) => {
     }
 
     await listing.save();
+    await invalidateListingCache(listing._id);
 
     res.status(200).json({
       success: true,
@@ -200,6 +204,7 @@ exports.deleteListing = async (req, res) => {
     }
 
     await listing.deleteOne();
+    await invalidateListingCache(req.params.id);
 
     res.status(200).json({
       success: true,
@@ -229,6 +234,7 @@ exports.updateStock = async (req, res) => {
 
     listing.status = listing.quantity > 0 ? 'active' : 'sold_out';
     await listing.save();
+    await invalidateListingCache(listing._id);
 
     res.status(200).json({
       success: true,

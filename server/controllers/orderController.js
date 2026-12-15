@@ -1,72 +1,123 @@
 const Order = require('../models/Order');
 const Listing = require('../models/Listing');
 const Business = require('../models/Business');
+const { invalidateOrderRelatedCaches } = require('../middleware/cache');
 
-// @desc    Create new food rescue order
+// @desc    Create new food rescue order (Cash on Pickup or direct order)
 // @route   POST /api/orders
 // @access  Private (Customer)
 exports.createOrder = async (req, res) => {
   try {
-    const { listingId, quantity, notes } = req.body;
+    const { items, listingId, quantity, notes, paymentMethod } = req.body;
 
-    const listing = await Listing.findById(listingId);
-    if (!listing) {
-      return res.status(404).json({ success: false, message: 'Surplus listing not found' });
+    let requestedItems = [];
+    if (Array.isArray(items) && items.length > 0) {
+      requestedItems = items.map(i => ({
+        listingId: i.listingId || i.id,
+        quantity: Math.max(1, parseInt(i.quantity, 10) || 1)
+      }));
+    } else if (listingId) {
+      requestedItems = [{ listingId, quantity: Math.max(1, parseInt(quantity, 10) || 1) }];
     }
 
-    const orderQty = Number(quantity) || 1;
-    if (listing.quantity < orderQty) {
-      return res.status(400).json({
-        success: false,
-        message: `Only ${listing.quantity} portion(s) remaining for this listing`
-      });
+    if (requestedItems.length === 0) {
+      return res.status(400).json({ success: false, message: 'No food items provided for reservation' });
     }
 
-    // Atomic inventory lock / decrement
-    listing.quantity -= orderQty;
-    if (listing.quantity === 0) {
-      listing.status = 'sold_out';
-    }
-    await listing.save();
+    const normalizedMethod =
+      paymentMethod === 'CASH_ON_PICKUP' ||
+      /cash/i.test(paymentMethod || '') ||
+      /cash/i.test(notes || '')
+        ? 'Cash on Pickup'
+        : paymentMethod || 'Razorpay';
 
-    const orderCount = await Order.countDocuments();
-    const orderId = `PL-${8000 + orderCount + 1}`;
-    const pickupCode = Math.floor(1000 + Math.random() * 9000).toString();
+    const paymentStatus = normalizedMethod === 'Cash on Pickup' ? 'pending' : 'paid';
 
-    const order = await Order.create({
-      orderId,
-      customer: req.user.id,
-      business: listing.business,
-      items: [
-        {
-          listing: listing._id,
-          title: listing.title,
-          quantity: orderQty,
-          price: listing.discountedPrice
-        }
-      ],
-      totalAmount: listing.discountedPrice * orderQty,
-      paymentStatus: 'paid',
-      orderStatus: 'pending',
-      statusHistory: [{ status: 'pending', timestamp: new Date() }],
-      pickupCode,
-      pickupWindow: `Today, ${listing.pickupStart} - ${listing.pickupEnd}`,
-      notes: notes || ''
-    });
-
-    // Update business metrics
-    await Business.findByIdAndUpdate(listing.business, {
-      $inc: {
-        totalFoodRescuedKg: 1.5 * orderQty,
-        totalOrdersCount: 1,
-        totalEarnings: listing.discountedPrice * orderQty
+    const businessGroups = new Map();
+    for (const reqItem of requestedItems) {
+      const listing = await Listing.findById(reqItem.listingId);
+      if (!listing) {
+        return res.status(404).json({ success: false, message: 'Surplus listing not found' });
       }
-    });
+
+      const orderQty = Number(reqItem.quantity) || 1;
+      if (listing.quantity < orderQty) {
+        return res.status(400).json({
+          success: false,
+          message: `Only ${listing.quantity} portion(s) remaining for ${listing.title}`
+        });
+      }
+
+      listing.quantity -= orderQty;
+      if (listing.quantity === 0) {
+        listing.status = 'sold_out';
+      }
+      await listing.save();
+
+      const bizId = listing.business.toString();
+      if (!businessGroups.has(bizId)) {
+        businessGroups.set(bizId, {
+          businessId: listing.business,
+          items: [],
+          totalAmount: 0,
+          totalQty: 0,
+          pickupWindow: `Today, ${listing.pickupStart} - ${listing.pickupEnd}`
+        });
+      }
+      const grp = businessGroups.get(bizId);
+      grp.items.push({
+        listing: listing._id,
+        title: listing.title,
+        quantity: orderQty,
+        price: listing.discountedPrice
+      });
+      grp.totalAmount += listing.discountedPrice * orderQty;
+      grp.totalQty += orderQty;
+    }
+
+    const baseCount = await Order.countDocuments();
+    const createdOrders = [];
+    let offset = 1;
+
+    for (const grp of businessGroups.values()) {
+      const orderId = `PL-${8000 + baseCount + offset}`;
+      offset += 1;
+      const pickupCode = Math.floor(1000 + Math.random() * 9000).toString();
+
+      const order = await Order.create({
+        orderId,
+        customer: req.user.id,
+        business: grp.businessId,
+        items: grp.items,
+        totalAmount: grp.totalAmount,
+        paymentStatus,
+        paymentMethod: normalizedMethod,
+        paidAt: paymentStatus === 'paid' ? new Date() : undefined,
+        orderStatus: 'pending',
+        statusHistory: [{ status: 'pending', timestamp: new Date() }],
+        pickupCode,
+        pickupWindow: grp.pickupWindow,
+        notes: notes || ''
+      });
+
+      await Business.findByIdAndUpdate(grp.businessId, {
+        $inc: {
+          totalFoodRescuedKg: 1.5 * grp.totalQty,
+          totalOrdersCount: 1,
+          totalEarnings: grp.totalAmount
+        }
+      });
+
+      createdOrders.push(order);
+    }
+
+    await invalidateOrderRelatedCaches();
 
     res.status(201).json({
       success: true,
       message: 'Order placed successfully! Keep your 4-digit pickup code handy.',
-      data: order
+      data: createdOrders[0],
+      orders: createdOrders
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -144,6 +195,7 @@ exports.updateOrderStatus = async (req, res) => {
     }
     order.statusHistory.push({ status, timestamp: new Date() });
     await order.save();
+    await invalidateOrderRelatedCaches();
 
     res.status(200).json({
       success: true,
@@ -208,7 +260,12 @@ exports.verifyPickupCode = async (req, res) => {
     }
 
     order.orderStatus = 'completed';
+    if (order.paymentStatus === 'pending' && order.paymentMethod === 'Cash on Pickup') {
+      order.paymentStatus = 'paid';
+      order.paidAt = new Date();
+    }
     await order.save();
+    await invalidateOrderRelatedCaches();
 
     res.status(200).json({
       success: true,

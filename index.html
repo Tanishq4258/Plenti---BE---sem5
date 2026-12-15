@@ -667,11 +667,11 @@
           <div style="display:grid; grid-template-columns:1.4fr 1fr; gap:8px;">
             <label class="cat-pill active" style="text-align:center; padding:10px 8px; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;" id="payRazorpayLabel">
               <input type="radio" name="payMethod" value="RAZORPAY" checked style="display:none;" />
-              <span>💳 Pay Online (UPI / Card)</span>
+              <span>💳 Pay via Razorpay</span>
             </label>
             <label class="cat-pill" style="text-align:center; padding:10px 8px; font-size:0.82rem; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;" id="payCashLabel">
               <input type="radio" name="payMethod" value="CASH_ON_PICKUP" style="display:none;" />
-              <span>💵 Cash on Pickup</span>
+              <span>💵 Pay When Pickup</span>
             </label>
           </div>
           <div style="font-size:0.75rem; color:var(--color-text-subtle); margin-top:6px;">
@@ -695,7 +695,8 @@
     </div>
   </div>
 
-  <!-- API Client & Main Script -->
+  <!-- Razorpay Checkout SDK + API Client & Main Script -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/main.js"></script>
 

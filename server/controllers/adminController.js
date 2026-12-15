@@ -2,6 +2,7 @@ const User = require('../models/User');
 const Business = require('../models/Business');
 const Listing = require('../models/Listing');
 const Order = require('../models/Order');
+const { invalidateAdminOverviewCache } = require('../middleware/cache');
 
 // @desc    Get platform administrative overview metrics
 // @route   GET /api/admin/overview
@@ -115,6 +116,7 @@ exports.updateBusinessStatus = async (req, res) => {
     }
 
     await business.save();
+    await invalidateAdminOverviewCache();
 
     res.status(200).json({
       success: true,
@@ -171,6 +173,7 @@ exports.updateCustomerStatus = async (req, res) => {
 
     user.status = status;
     await user.save();
+    await invalidateAdminOverviewCache();
 
     res.status(200).json({
       success: true,

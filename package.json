@@ -5,7 +5,13 @@
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",
-    "dev": "node --watch server/server.js",
+    "dev": "node scripts/dev.js",
+    "frontend": "node client/node_modules/vite/bin/vite.js --config vite.config.mjs",
+    "backend": "node --watch server/server.js",
+    "dev:microservices": "node scripts/dev-microservices.js",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down",
+    "test": "node server/tests/healthAndCache.test.js",
     "seed": "node server/utils/seedData.js",
     "client": "npm --prefix client run dev",
     "client:build": "npm --prefix client run build"
@@ -25,8 +31,12 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "http-proxy-middleware": "^4.2.2",
+    "ioredis": "^6.2.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
-    "morgan": "^1.10.0"
+    "morgan": "^1.10.0",
+    "razorpay": "^2.9.8",
+    "winston": "^3.19.0"
   }
 }

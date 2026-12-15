@@ -370,9 +370,17 @@ window.openFoodModal = function(itemId) {
 
   updateModalTotals();
 
-  // Reset any error/success notices
+  // Ensure form view is visible & any previous receipt is hidden
+  setReservationModalReceiptMode(false);
+
+  // Reset any error/success notices and button state
   const notice = document.getElementById("bookingErrorNotice");
   if (notice) notice.style.display = "none";
+  const confirmBtn = document.getElementById("confirmReservationBtn");
+  if (confirmBtn) {
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = "Lock In Reservation ✓";
+  }
 
   modal.classList.add("open");
   document.body.style.overflow = "hidden";
@@ -383,8 +391,113 @@ window.closeFoodModal = function() {
   if (modal) {
     modal.classList.remove("open");
     document.body.style.overflow = "";
+    setReservationModalReceiptMode(false);
   }
 };
+
+function setReservationModalReceiptMode(isReceipt, receiptHtml = "") {
+  const modalBody = document.getElementById("resModalBody");
+  const modalFooter = document.getElementById("resModalFooter");
+  if (!modalBody || !modalFooter) return;
+
+  let receiptEl = document.getElementById("resModalReceiptWrap");
+  let receiptFooterBtn = document.getElementById("resModalReceiptDoneBtn");
+
+  if (!isReceipt) {
+    Array.from(modalBody.children).forEach((child) => {
+      if (child.id !== "resModalReceiptWrap") {
+        child.style.display = "";
+      }
+    });
+    if (receiptEl) receiptEl.style.display = "none";
+    Array.from(modalFooter.children).forEach((btn) => {
+      if (btn.id !== "resModalReceiptDoneBtn") {
+        btn.style.display = "";
+      }
+    });
+    if (receiptFooterBtn) receiptFooterBtn.style.display = "none";
+    return;
+  }
+
+  Array.from(modalBody.children).forEach((child) => {
+    if (child.id !== "resModalReceiptWrap") {
+      child.style.display = "none";
+    }
+  });
+  if (!receiptEl) {
+    receiptEl = document.createElement("div");
+    receiptEl.id = "resModalReceiptWrap";
+    modalBody.appendChild(receiptEl);
+  }
+  receiptEl.innerHTML = receiptHtml;
+  receiptEl.style.display = "block";
+
+  Array.from(modalFooter.children).forEach((btn) => {
+    if (btn.id !== "resModalReceiptDoneBtn") {
+      btn.style.display = "none";
+    }
+  });
+  if (!receiptFooterBtn) {
+    receiptFooterBtn = document.createElement("button");
+    receiptFooterBtn.type = "button";
+    receiptFooterBtn.id = "resModalReceiptDoneBtn";
+    receiptFooterBtn.className = "btn btn-primary";
+    receiptFooterBtn.style.width = "100%";
+    receiptFooterBtn.textContent = "Done & Return to Marketplace ✓";
+    receiptFooterBtn.addEventListener("click", () => window.closeFoodModal());
+    modalFooter.appendChild(receiptFooterBtn);
+  }
+  receiptFooterBtn.style.display = "";
+}
+
+function showReservationNotice(msg) {
+  const notice = document.getElementById("bookingErrorNotice");
+  if (notice) {
+    notice.textContent = msg;
+    notice.style.display = "block";
+  } else {
+    alert(msg);
+  }
+}
+
+function renderReservationReceipt({ orderData, isPaidOnline, paymentId = "" }) {
+  const orderCode = orderData.pickupCode || `PLNT-${Math.floor(1000 + Math.random() * 9000)}`;
+  const orderTotal = orderData.totalAmount || (activeModalItem.discountedPrice * modalQuantity);
+  const paymentLine = isPaidOnline
+    ? `<div>💳 <strong>Paid via Razorpay:</strong> ₹${orderTotal}${paymentId ? ` (${paymentId})` : ""}</div>`
+    : `<div>💵 <strong>Pay When Pickup (Cash):</strong> ₹${orderTotal} due at counter</div>`;
+
+  setReservationModalReceiptMode(
+    true,
+    `
+      <div style="text-align:center; padding:20px 10px;">
+        <div style="font-size:3.5rem; margin-bottom:12px;">🎉</div>
+        <h3 style="font-size:1.4rem; font-weight:800; color:var(--color-primary); margin-bottom:8px;">
+          ${isPaidOnline ? "Payment Verified &amp; Meal Reserved!" : "Surplus Rescued Successfully!"}
+        </h3>
+        <p style="font-size:0.95rem; color:var(--color-text-muted); margin-bottom:20px;">
+          Your order <strong>${orderData.orderId}</strong> for <strong>${activeModalItem.title}</strong> is locked in.
+        </p>
+
+        <div style="background:#F8FAFC; border:2px dashed var(--color-primary); border-radius:var(--radius-md); padding:16px; margin-bottom:20px;">
+          <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--color-text-muted); margin-bottom:4px;">4-Digit Pickup Verification Code</div>
+          <div style="font-size:2.2rem; font-weight:850; letter-spacing:3px; color:var(--color-primary-dark); font-family:monospace;">
+            ${orderCode}
+          </div>
+          <div style="font-size:0.8rem; color:var(--color-text-muted); margin-top:4px;">
+            Show this 4-digit code at <strong>${activeModalItem.store}</strong>
+          </div>
+        </div>
+
+        <div style="text-align:left; font-size:0.88rem; background:#F1F5F9; border-radius:var(--radius-sm); padding:12px 16px; display:flex; flex-direction:column; gap:6px;">
+          <div>⏰ <strong>Pickup Window:</strong> ${orderData.pickupWindow || activeModalItem.pickupWindow}</div>
+          <div>📍 <strong>Address:</strong> ${activeModalItem.address}</div>
+          ${paymentLine}
+        </div>
+      </div>
+    `
+  );
+}
 
 function updateModalTotals() {
   const qtyVal = document.getElementById("resModalQtyVal");
@@ -407,74 +520,135 @@ async function handleReservationSubmit() {
     return;
   }
 
+  const notice = document.getElementById("bookingErrorNotice");
+  if (notice) notice.style.display = "none";
+
   const confirmBtn = document.getElementById("confirmReservationBtn");
-  if (confirmBtn) {
-    confirmBtn.disabled = true;
-    confirmBtn.textContent = "Reserving meal with MongoDB...";
-  }
-
-  const payMethodInput = document.querySelector('input[name="payMethod"]:checked');
-  const payMethod = payMethodInput ? payMethodInput.value : 'RAZORPAY';
-
-  try {
-    const res = await PlentiAPI.orders.create({
-      listingId: activeModalItem.id,
-      quantity: modalQuantity,
-      notes: `Payment method: ${payMethod}`
-    });
-
-    const orderData = res.data;
-    const orderCode = orderData.pickupCode || `PLNT-${Math.floor(1000 + Math.random() * 9000)}`;
-    const orderTotal = orderData.totalAmount || (activeModalItem.discountedPrice * modalQuantity);
-
-    // Refresh inventory from MongoDB
-    fetchLiveSurplusInventory();
-
-    // Present real success receipt inside modal
-    const modalBody = document.getElementById("resModalBody");
-    const modalFooter = document.getElementById("resModalFooter");
-
-    modalBody.innerHTML = `
-      <div style="text-align:center; padding:20px 10px;">
-        <div style="font-size:3.5rem; margin-bottom:12px;">🎉</div>
-        <h3 style="font-size:1.4rem; font-weight:800; color:var(--color-primary); margin-bottom:8px;">
-          Surplus Rescued Successfully!
-        </h3>
-        <p style="font-size:0.95rem; color:var(--color-text-muted); margin-bottom:20px;">
-          Your order <strong>${orderData.orderId}</strong> for <strong>${activeModalItem.title}</strong> is locked in.
-        </p>
-
-        <div style="background:#F8FAFC; border:2px dashed var(--color-primary); border-radius:var(--radius-md); padding:16px; margin-bottom:20px;">
-          <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--color-text-muted); margin-bottom:4px;">4-Digit Pickup Verification Code</div>
-          <div style="font-size:2.2rem; font-weight:850; letter-spacing:3px; color:var(--color-primary-dark); font-family:monospace;">
-            ${orderCode}
-          </div>
-          <div style="font-size:0.8rem; color:var(--color-text-muted); margin-top:4px;">
-            Show this 4-digit code at <strong>${activeModalItem.store}</strong>
-          </div>
-        </div>
-
-        <div style="text-align:left; font-size:0.88rem; background:#F1F5F9; border-radius:var(--radius-sm); padding:12px 16px; display:flex; flex-direction:column; gap:6px;">
-          <div>⏰ <strong>Pickup Window:</strong> ${orderData.pickupWindow || activeModalItem.pickupWindow}</div>
-          <div>📍 <strong>Address:</strong> ${activeModalItem.address}</div>
-          <div>💳 <strong>Total Paid:</strong> ₹${orderTotal}</div>
-        </div>
-      </div>
-    `;
-
-    modalFooter.innerHTML = `
-      <button type="button" class="btn btn-primary" style="width:100%;" onclick="closeFoodModal();">
-        Done &amp; Return to Marketplace ✓
-      </button>
-    `;
-
-    showToast(`✅ Reserved! Order ${orderData.orderId}`);
-  } catch (err) {
-    alert(`Reservation failed: ${err.message}`);
+  const resetBtn = () => {
     if (confirmBtn) {
       confirmBtn.disabled = false;
-      confirmBtn.textContent = "Confirm Reservation & Pay";
+      confirmBtn.textContent = "Lock In Reservation ✓";
     }
+  };
+
+  const payMethodInput = document.querySelector('input[name="payMethod"]:checked');
+  const payMethod = payMethodInput ? payMethodInput.value : "RAZORPAY";
+
+  if (payMethod === "CASH_ON_PICKUP") {
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Reserving for Pickup...";
+    }
+
+    try {
+      const res = await PlentiAPI.orders.create({
+        listingId: activeModalItem.id,
+        quantity: modalQuantity,
+        paymentMethod: "Cash on Pickup",
+        notes: "Pay when pickup (Cash)"
+      });
+
+      const orderData = res.data;
+      fetchLiveSurplusInventory();
+      renderReservationReceipt({ orderData, isPaidOnline: false });
+      showToast(`✅ Reserved! Pay ₹${orderData.totalAmount} on pickup (${orderData.orderId})`);
+    } catch (err) {
+      showReservationNotice(`Reservation failed: ${err.message}`);
+      resetBtn();
+    }
+    return;
+  }
+
+  // Razorpay Online Payment Flow
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Opening Razorpay Checkout...";
+  }
+
+  try {
+    const rzpInit = await PlentiAPI.payments.createOrder({
+      listingId: activeModalItem.id,
+      quantity: modalQuantity,
+      notes: "Online payment via Razorpay"
+    });
+    const orderData = rzpInit.data;
+
+    if (typeof window.Razorpay === "undefined") {
+      throw new Error("Razorpay Checkout SDK failed to load. Please check your internet connection.");
+    }
+
+    const rzp = new window.Razorpay({
+      key: orderData.keyId,
+      amount: orderData.amountPaise,
+      currency: orderData.currency || "INR",
+      name: "Plenti — Save More. Waste Less.",
+      description: `${activeModalItem.title} (Order ${orderData.orderNumber})`,
+      order_id: orderData.razorpayOrderId,
+      prefill: {
+        name: orderData.customer?.name || "",
+        email: orderData.customer?.email || "",
+        contact: orderData.customer?.phone || ""
+      },
+      theme: { color: "#10B981" },
+      modal: {
+        ondismiss: async () => {
+          await PlentiAPI.payments
+            .reportFailure({
+              razorpay_order_id: orderData.razorpayOrderId,
+              error_code: "USER_CANCELLED",
+              error_description: "Customer closed Razorpay checkout before payment."
+            })
+            .catch(() => {});
+          fetchLiveSurplusInventory();
+          showReservationNotice("Payment cancelled before completion. Select Razorpay or Pay When Pickup to try again.");
+          resetBtn();
+        }
+      },
+      handler: async (paymentResp) => {
+        if (confirmBtn) confirmBtn.textContent = "Verifying Payment...";
+        try {
+          const verifyRes = await PlentiAPI.payments.verify({
+            razorpay_order_id: paymentResp.razorpay_order_id,
+            razorpay_payment_id: paymentResp.razorpay_payment_id,
+            razorpay_signature: paymentResp.razorpay_signature
+          });
+          const verifiedOrder = (verifyRes.data?.orders && verifyRes.data.orders[0]) || {
+            orderId: orderData.orderNumber,
+            totalAmount: orderData.amount,
+            pickupWindow: activeModalItem.pickupWindow
+          };
+          fetchLiveSurplusInventory();
+          renderReservationReceipt({
+            orderData: verifiedOrder,
+            isPaidOnline: true,
+            paymentId: paymentResp.razorpay_payment_id
+          });
+          showToast(`✅ Paid via Razorpay! Order ${verifiedOrder.orderId} confirmed`);
+        } catch (verifyErr) {
+          showReservationNotice(`Payment verification failed: ${verifyErr.message}`);
+          resetBtn();
+        }
+      }
+    });
+
+    rzp.on("payment.failed", async (resp) => {
+      const desc = resp.error?.description || "Payment declined by Razorpay.";
+      await PlentiAPI.payments
+        .reportFailure({
+          razorpay_order_id: orderData.razorpayOrderId,
+          error_code: resp.error?.code || "PAYMENT_FAILED",
+          error_description: desc
+        })
+        .catch(() => {});
+      fetchLiveSurplusInventory();
+      showReservationNotice(`Payment failed: ${desc}`);
+      resetBtn();
+    });
+
+    rzp.open();
+  } catch (err) {
+    showReservationNotice(`Razorpay error: ${err.message}`);
+    resetBtn();
   }
 }
 

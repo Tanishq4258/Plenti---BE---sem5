@@ -8,11 +8,12 @@ const {
   updateCustomerStatus
 } = require('../controllers/adminController');
 const { protect, authorize } = require('../middleware/auth');
+const { cacheResponse, buildAdminOverviewCacheKey } = require('../middleware/cache');
 
 router.use(protect);
 router.use(authorize('admin'));
 
-router.get('/overview', getOverview);
+router.get('/overview', cacheResponse(buildAdminOverviewCacheKey, 30), getOverview);
 router.get('/businesses', getAllBusinesses);
 router.patch('/businesses/:id/status', updateBusinessStatus);
 router.get('/customers', getAllCustomers);

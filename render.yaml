@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: plenti-api
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRE
+        value: 7d
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: plenti-redis
+          property: connectionString
+      - key: CORS_ORIGIN
+        sync: false
+
+  - type: web
+    name: plenti-client
+    runtime: static
+    buildCommand: cd client && npm install && npm run build
+    staticPublishPath: client/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: /api
+
+  - type: redis
+    name: plenti-redis
+    plan: free
+    ipAllowList: []

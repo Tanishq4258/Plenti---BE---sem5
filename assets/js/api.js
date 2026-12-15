@@ -3,7 +3,9 @@
  * Connects frontend client pages with the Node.js / Express / MongoDB backend.
  */
 
-const API_BASE_URL = window.PLENTI_API_URL || 'http://localhost:5000/api';
+const DEFAULT_API_BASE =
+  window.location.protocol === 'file:' ? 'http://localhost:5000/api' : '/api';
+const API_BASE_URL = window.PLENTI_API_URL || DEFAULT_API_BASE;
 
 const PlentiAPI = {
   baseUrl: API_BASE_URL,
@@ -31,6 +33,13 @@ const PlentiAPI = {
 
       return data;
     } catch (error) {
+      if (error instanceof TypeError && error.message === 'Failed to fetch') {
+        const netErr = new Error(
+          'Cannot connect to Plenti backend server on port 5000. Run "npm run dev" or "npm run backend".'
+        );
+        console.warn(`[PlentiAPI] Network error for ${endpoint}:`, error.message);
+        throw netErr;
+      }
       console.warn(`[PlentiAPI] Request to ${endpoint} failed:`, error.message);
       throw error;
     }
@@ -147,6 +156,53 @@ const PlentiAPI = {
       return PlentiAPI.request('/orders/verify-code', {
         method: 'POST',
         body: JSON.stringify({ orderId, pickupCode })
+      });
+    }
+  },
+
+  // Razorpay Payments
+  payments: {
+    async getConfig() {
+      return PlentiAPI.request('/payments/config', { method: 'GET' });
+    },
+
+    async createOrder(payload) {
+      return PlentiAPI.request('/payments/create-order', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+
+    async verify(payload) {
+      return PlentiAPI.request('/payments/verify', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+
+    async reportFailure(payload) {
+      return PlentiAPI.request('/payments/failure', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+
+    async retry(orderId) {
+      return PlentiAPI.request('/payments/retry', {
+        method: 'POST',
+        body: JSON.stringify({ orderId })
+      });
+    },
+
+    async getAdminPayments(params = {}) {
+      const query = new URLSearchParams(params).toString();
+      return PlentiAPI.request(`/payments/admin/all${query ? `?${query}` : ''}`, { method: 'GET' });
+    },
+
+    async refund(orderId, reason) {
+      return PlentiAPI.request('/payments/refund', {
+        method: 'POST',
+        body: JSON.stringify({ orderId, reason })
       });
     }
   },

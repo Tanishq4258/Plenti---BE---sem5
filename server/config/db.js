@@ -1,4 +1,7 @@
 const mongoose = require('mongoose');
+const baseLogger = require('./logger');
+
+const logger = baseLogger.createServiceLogger('mongodb');
 
 const connectDB = async () => {
   try {
@@ -7,10 +10,10 @@ const connectDB = async () => {
       serverSelectionTimeoutMS: 5000
     });
 
-    console.log(`✅ MongoDB Connected successfully: ${conn.connection.host}/${conn.connection.name}`);
+    logger.info(`MongoDB connected: ${conn.connection.host}/${conn.connection.name}`);
   } catch (error) {
-    console.error(`❌ MongoDB Connection Error: ${error.message}`);
-    console.warn(`⚠️ Running with in-memory / fallback mode until a valid MONGO_URI is configured in server/.env`);
+    logger.error(`MongoDB connection error: ${error.message}`);
+    logger.warn('Running until a valid MONGO_URI is reachable or configured in server/.env');
   }
 };
 
