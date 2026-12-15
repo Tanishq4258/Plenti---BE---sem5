@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://plenti-backend.onrender.com/api/$1"
+    }
+  ]
+}
